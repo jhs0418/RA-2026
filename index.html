@@ -1,0 +1,2445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>INFINITE STAIRS : 직장인의 끝없는 출근길</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #162038 0%, #090d16 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+    }
+
+    #app-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 460px;
+      max-height: 860px;
+      aspect-ratio: 9 / 16;
+      background: #0f172a;
+      overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75), 0 0 0 2px rgba(255, 255, 255, 0.08);
+    }
+
+    @media (min-width: 500px) and (min-height: 760px) {
+      #app-shell {
+        height: 94vh;
+        border-radius: 28px;
+      }
+    }
+
+    canvas#game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Screen Danger Vignette & Shake */
+    #danger-vignette {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 48px rgba(239, 68, 68, 0);
+      transition: box-shadow 0.2s ease;
+      z-index: 5;
+    }
+    #danger-vignette.warn {
+      box-shadow: inset 0 0 56px rgba(239, 68, 68, 0.55);
+    }
+    #danger-vignette.critical {
+      animation: vignettePulse 0.45s infinite alternate;
+    }
+    @keyframes vignettePulse {
+      from { box-shadow: inset 0 0 45px rgba(239, 68, 68, 0.45); }
+      to   { box-shadow: inset 0 0 85px rgba(239, 68, 68, 0.85); }
+    }
+
+    .shake-critical {
+      animation: microShake 0.12s infinite;
+    }
+    @keyframes microShake {
+      0%   { transform: translate(0px, 0px); }
+      25%  { transform: translate(-2px, 1px); }
+      50%  { transform: translate(2px, -1px); }
+      75%  { transform: translate(-1px, -2px); }
+      100% { transform: translate(1px, 2px); }
+    }
+
+    /* Top HUD */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 14px 16px 10px;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: linear-gradient(180deg, rgba(10, 15, 30, 0.72) 0%, rgba(10, 15, 30, 0) 100%);
+    }
+
+    .hud-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .floor-box {
+      display: flex;
+      flex-direction: column;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 6px 14px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .floor-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.6px;
+      color: #93c5fd;
+    }
+
+    .floor-value {
+      font-size: 30px;
+      font-weight: 900;
+      line-height: 1.05;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+    }
+
+    .zone-badge {
+      font-size: 10px;
+      font-weight: 700;
+      color: #fde047;
+      margin-top: 2px;
+    }
+
+    .currency-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .currency-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1.5px solid rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 13px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+    }
+
+    .coin-dot {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fef08a, #f59e0b 65%, #b45309);
+      border: 1.5px solid #fde047;
+      box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
+      display: inline-block;
+    }
+
+    .gem-dot {
+      width: 14px;
+      height: 14px;
+      background: linear-gradient(135deg, #e879f9, #9333ea 60%, #581c87);
+      border: 1.5px solid #f5d0fe;
+      transform: rotate(45deg);
+      border-radius: 3px;
+      box-shadow: 0 0 6px rgba(168, 85, 247, 0.8);
+      display: inline-block;
+      margin: 0 1px;
+    }
+
+    .icon-btn-sm {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      background: rgba(15, 23, 42, 0.82);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 14px;
+      transition: transform 0.1s;
+    }
+    .icon-btn-sm:active { transform: scale(0.92); }
+
+    /* HP Gauge */
+    .hp-wrapper {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .hp-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: #e2e8f0;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+    }
+
+    .hp-track {
+      width: 100%;
+      height: 14px;
+      background: rgba(15, 23, 42, 0.88);
+      border-radius: 999px;
+      padding: 2px;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+      overflow: hidden;
+    }
+
+    .hp-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #22c55e, #4ade80);
+      transition: width 0.08s linear, background 0.25s ease;
+    }
+
+    .hp-fill.low {
+      background: linear-gradient(90deg, #dc2626, #f87171);
+    }
+
+    .hp-fill.critical {
+      background: linear-gradient(90deg, #b91c1c, #ef4444);
+      animation: hpBlink 0.32s infinite alternate;
+    }
+
+    @keyframes hpBlink {
+      from { opacity: 1; filter: brightness(1.2); }
+      to   { opacity: 0.35; filter: brightness(0.8); }
+    }
+
+    /* Active Bonus & Item Strip */
+    #bonus-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 22px;
+    }
+
+    .bonus-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.35);
+      animation: popIn 0.2s ease-out;
+    }
+    .bonus-pig {
+      background: linear-gradient(90deg, #f59e0b, #fbbf24);
+      color: #451a03;
+      border: 1px solid #fef08a;
+    }
+    .bonus-duck {
+      background: linear-gradient(90deg, #dc2626, #f43f5e);
+      color: #fff;
+      border: 1px solid #fecdd3;
+    }
+    .bonus-item {
+      background: linear-gradient(90deg, #2563eb, #38bdf8);
+      color: #fff;
+      border: 1px solid #bae6fd;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.7); opacity: 0; }
+      to   { transform: scale(1); opacity: 1; }
+    }
+
+    /* In-game Action Bar (Elevator & Quick Potion) */
+    #ingame-actions {
+      position: absolute;
+      right: 14px;
+      bottom: 132px;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: flex-end;
+    }
+
+    .action-chip-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #1e3a8a, #1d4ed8);
+      border: 1.5px solid #93c5fd;
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    .action-chip-btn:active:not(:disabled) { transform: scale(0.94); }
+    .action-chip-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      filter: grayscale(0.6);
+    }
+    .action-chip-btn.potion-btn {
+      background: linear-gradient(135deg, #065f46, #059669);
+      border-color: #6ee7b7;
+    }
+
+    /* Bottom Dual Arcade Buttons */
+    #controls {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 16px 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      z-index: 15;
+      background: linear-gradient(0deg, rgba(9, 13, 22, 0.88) 0%, rgba(9, 13, 22, 0) 100%);
+    }
+
+    .ctrl-btn {
+      position: relative;
+      height: 88px;
+      border: none;
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-family: inherit;
+      font-weight: 900;
+      color: #ffffff;
+      cursor: pointer;
+      transition: transform 0.06s ease, box-shadow 0.06s ease;
+    }
+
+    .btn-turn {
+      background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+      box-shadow: 0 7px 0 #1e3a8a, 0 12px 20px rgba(0, 0, 0, 0.5);
+      border: 2px solid #93c5fd;
+    }
+
+    .btn-climb {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      box-shadow: 0 7px 0 #92400e, 0 12px 20px rgba(0, 0, 0, 0.5);
+      border: 2px solid #fde047;
+    }
+
+    .ctrl-btn.pressed, .ctrl-btn:active {
+      transform: translateY(5px);
+    }
+    .btn-turn.pressed, .btn-turn:active {
+      box-shadow: 0 2px 0 #1e3a8a, 0 4px 10px rgba(0, 0, 0, 0.4);
+    }
+    .btn-climb.pressed, .btn-climb:active {
+      box-shadow: 0 2px 0 #92400e, 0 4px 10px rgba(0, 0, 0, 0.4);
+    }
+
+    .ctrl-icon {
+      font-size: 28px;
+      line-height: 1;
+    }
+    .ctrl-label {
+      font-size: 16px;
+      letter-spacing: -0.3px;
+    }
+    .ctrl-key {
+      font-size: 10px;
+      opacity: 0.78;
+      font-weight: 700;
+    }
+
+    /* Overlays (Title, Game Over, Shop) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px;
+      background: rgba(10, 16, 32, 0.82);
+      backdrop-filter: blur(8px);
+      transition: opacity 0.25s ease;
+    }
+    .overlay.hidden {
+      display: none;
+    }
+
+    .title-badge {
+      background: linear-gradient(90deg, #1d4ed8, #3b82f6);
+      border: 1.5px solid #93c5fd;
+      color: #dbeafe;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .game-logo {
+      font-size: 36px;
+      font-weight: 900;
+      text-align: center;
+      line-height: 1.05;
+      letter-spacing: -0.5px;
+      background: linear-gradient(180deg, #ffffff 20%, #fde047 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.6));
+    }
+
+    .game-subtitle {
+      font-size: 17px;
+      font-weight: 800;
+      color: #93c5fd;
+      margin-top: 4px;
+      margin-bottom: 14px;
+    }
+
+    .hero-preview-box {
+      width: 132px;
+      height: 132px;
+      border-radius: 26px;
+      background: radial-gradient(circle at 50% 35%, rgba(59, 130, 246, 0.35), rgba(15, 23, 42, 0.85));
+      border: 2px solid rgba(147, 197, 253, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .challenge-copy {
+      font-size: 14px;
+      font-weight: 700;
+      color: #e2e8f0;
+      margin-bottom: 14px;
+    }
+
+    .best-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid rgba(250, 204, 21, 0.4);
+      border-radius: 14px;
+      padding: 8px 18px;
+      margin-bottom: 18px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #fde047;
+    }
+
+    .menu-btn-stack {
+      width: 100%;
+      max-width: 290px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .primary-cta {
+      width: 100%;
+      padding: 16px;
+      border-radius: 16px;
+      border: 2px solid #fde047;
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      box-shadow: 0 6px 0 #92400e, 0 12px 24px rgba(0, 0, 0, 0.45);
+      color: #ffffff;
+      font-size: 18px;
+      font-weight: 900;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: transform 0.08s;
+    }
+    .primary-cta:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #92400e;
+    }
+
+    .secondary-cta {
+      width: 100%;
+      padding: 13px;
+      border-radius: 16px;
+      border: 2px solid #93c5fd;
+      background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+      box-shadow: 0 5px 0 #1e3a8a, 0 10px 20px rgba(0, 0, 0, 0.4);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.08s;
+    }
+    .secondary-cta:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #1e3a8a;
+    }
+
+    .guide-box {
+      margin-top: 18px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      text-align: center;
+      max-width: 310px;
+    }
+
+    /* Game Over Card */
+    .gameover-card {
+      width: 100%;
+      max-width: 330px;
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border: 2px solid rgba(148, 163, 184, 0.3);
+      border-radius: 24px;
+      padding: 22px 20px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+
+    .go-title {
+      font-size: 32px;
+      font-weight: 900;
+      color: #f87171;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+
+    .new-record-badge {
+      display: inline-block;
+      background: linear-gradient(90deg, #f59e0b, #ef4444, #f59e0b);
+      background-size: 200% auto;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 900;
+      padding: 4px 14px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+      animation: shineBadge 1.2s linear infinite, popIn 0.3s ease;
+    }
+    @keyframes shineBadge {
+      to { background-position: 200% center; }
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+
+    .stat-cell {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 10px;
+    }
+    .stat-cell.full {
+      grid-column: span 2;
+      background: rgba(30, 58, 138, 0.35);
+      border-color: rgba(96, 165, 250, 0.35);
+    }
+    .stat-name {
+      font-size: 11px;
+      color: #94a3b8;
+      font-weight: 700;
+    }
+    .stat-num {
+      font-size: 22px;
+      font-weight: 900;
+      color: #fff;
+      margin-top: 2px;
+    }
+
+    /* Shop Modal */
+    .shop-modal {
+      width: 100%;
+      height: 100%;
+      max-height: 760px;
+      background: #0f172a;
+      border: 2px solid rgba(147, 197, 253, 0.28);
+      border-radius: 22px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .shop-header {
+      padding: 14px 16px;
+      background: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .shop-title {
+      font-size: 18px;
+      font-weight: 900;
+      color: #fde047;
+    }
+
+    .shop-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: #1e293b;
+      padding: 6px 10px 10px;
+      gap: 6px;
+    }
+
+    .shop-tab {
+      padding: 8px 4px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #0f172a;
+      color: #94a3b8;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .shop-tab.active {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #93c5fd;
+    }
+
+    .shop-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .shop-item-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #1e293b;
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 12px;
+    }
+    .shop-item-card.equipped {
+      border-color: #fde047;
+      background: rgba(30, 58, 138, 0.45);
+    }
+
+    .shop-item-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .shop-icon-box {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+
+    .shop-item-name {
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+    }
+    .shop-item-desc {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .shop-buy-btn {
+      padding: 8px 12px;
+      border-radius: 12px;
+      border: none;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      min-width: 84px;
+      text-align: center;
+      background: linear-gradient(180deg, #f59e0b, #d97706);
+      color: #fff;
+      box-shadow: 0 3px 0 #92400e;
+    }
+    .shop-buy-btn.gem-price {
+      background: linear-gradient(180deg, #a855f7, #7e22ce);
+      box-shadow: 0 3px 0 #581c87;
+    }
+    .shop-buy-btn.equip-btn {
+      background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+      box-shadow: 0 3px 0 #1e3a8a;
+    }
+    .shop-buy-btn.equipped-btn {
+      background: #10b981;
+      box-shadow: none;
+      cursor: default;
+    }
+    .shop-buy-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    /* Special Event Center Banner */
+    #event-banner {
+      position: absolute;
+      top: 122px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .banner-pill {
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 900;
+      white-space: nowrap;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      animation: bannerFloat 1.5s ease-out forwards;
+    }
+    @keyframes bannerFloat {
+      0%   { transform: translateY(10px) scale(0.75); opacity: 0; }
+      18%  { transform: translateY(0px) scale(1.06); opacity: 1; }
+      80%  { transform: translateY(-6px) scale(1); opacity: 1; }
+      100% { transform: translateY(-18px) scale(0.95); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+    <canvas id="game-canvas"></canvas>
+    <div id="danger-vignette"></div>
+
+    <!-- Top HUD -->
+    <div id="hud">
+      <div class="hud-top-row">
+        <div class="floor-box">
+          <span class="floor-label">FLOOR / STAIRS</span>
+          <span class="floor-value" id="hud-floor">0</span>
+          <span class="zone-badge" id="hud-zone">1F · 모던 오피스</span>
+        </div>
+
+        <div class="currency-col">
+          <div class="currency-row">
+            <div class="pill" title="보유 코인">
+              <span class="coin-dot"></span>
+              <span id="hud-coins">0</span>
+            </div>
+            <div class="pill" title="보유 젬">
+              <span class="gem-dot"></span>
+              <span id="hud-gems">0</span>
+            </div>
+            <button class="icon-btn-sm" id="btn-sound" title="사운드 켜기/끄기">🔊</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="hp-wrapper">
+        <div class="hp-header">
+          <span>출근 체력 (STAMINA)</span>
+          <span id="hud-hp-text">100%</span>
+        </div>
+        <div class="hp-track">
+          <div class="hp-fill" id="hud-hp-fill"></div>
+        </div>
+      </div>
+
+      <div id="bonus-strip"></div>
+    </div>
+
+    <!-- Center Event Banner -->
+    <div id="event-banner"></div>
+
+    <!-- In-Game Elevator & Consumable Actions -->
+    <div id="ingame-actions" style="display:none;">
+      <button class="action-chip-btn potion-btn" id="btn-use-potion" title="체력 40% 즉시 회복">
+        <span>☕ 아메리카노 회복</span>
+        <span id="potion-count-label">(0)</span>
+      </button>
+      <button class="action-chip-btn" id="btn-elevator" title="코인을 사용해 30층 즉시 이동">
+        <span>🛗 엘리베이터 +30F</span>
+        <span id="elevator-cost-label">50 코인</span>
+      </button>
+    </div>
+
+    <!-- Bottom Dual Controls -->
+    <div id="controls">
+      <button class="ctrl-btn btn-turn" id="btn-turn">
+        <span class="ctrl-icon">🔄</span>
+        <span class="ctrl-label">방향 전환</span>
+        <span class="ctrl-key">[ ← 방향키 ]</span>
+      </button>
+      <button class="ctrl-btn btn-climb" id="btn-climb">
+        <span class="ctrl-icon">⬆️</span>
+        <span class="ctrl-label">오르기</span>
+        <span class="ctrl-key">[ SPACE / ↑ ]</span>
+      </button>
+    </div>
+
+    <!-- Title Screen Overlay -->
+    <div class="overlay" id="screen-title">
+      <div class="title-badge">ARCADE ACTION · OFFICE EDITION</div>
+      <div class="game-logo">INFINITE STAIRS</div>
+      <div class="game-subtitle">직장인의 끝없는 출근길</div>
+
+      <div class="hero-preview-box">
+        <canvas id="preview-canvas" width="116" height="116"></canvas>
+      </div>
+
+      <div class="challenge-copy">끝없는 출근길에 도전하세요!</div>
+
+      <div class="best-card">
+        <span>🏆 BEST RECORD</span>
+        <span id="title-best">0 층</span>
+      </div>
+
+      <div class="menu-btn-stack">
+        <button class="primary-cta" id="btn-start">START GAME</button>
+        <button class="secondary-cta" id="btn-open-shop-title">🛍️ 상점 (스킨 · 펫 · 아이템)</button>
+      </div>
+
+      <div class="guide-box">
+        <strong>조작 안내</strong><br/>
+        계단 방향이 같으면 <b>[오르기]</b> (Space / ↑)<br/>
+        계단 방향이 반대로 꺾이면 <b>[방향 전환]</b> (←)<br/>
+        체력이 다 떨어지기 전에 최대한 높이 출근하세요!
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div class="overlay hidden" id="screen-gameover">
+      <div class="gameover-card">
+        <div class="go-title">GAME OVER</div>
+        <div id="go-new-record" class="new-record-badge" style="display:none;">🎉 NEW RECORD! 최고 기록 갱신!</div>
+        <div id="go-reason" style="font-size:12px; color:#cbd5e1; margin-bottom:4px;">계단을 헛디뎌 추락했습니다!</div>
+
+        <div class="stat-grid">
+          <div class="stat-cell full">
+            <div class="stat-name">도달 층수 (FLOOR)</div>
+            <div class="stat-num" id="go-floor" style="color:#fde047; font-size:28px;">0 층</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-name">획득 코인</div>
+            <div class="stat-num" id="go-coins" style="color:#fbbf24;">+0</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-name">획득 젬</div>
+            <div class="stat-num" id="go-gems" style="color:#e879f9;">+0</div>
+          </div>
+          <div class="stat-cell full">
+            <div class="stat-name">최고 기록 (BEST RECORD)</div>
+            <div class="stat-num" id="go-best" style="font-size:18px; color:#93c5fd;">0 층</div>
+          </div>
+        </div>
+
+        <div class="menu-btn-stack" style="max-width:100%;">
+          <button class="primary-cta" id="btn-restart">RESTART (다시 출근)</button>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <button class="secondary-cta" id="btn-open-shop-go">🛍️ SHOP</button>
+            <button class="secondary-cta" id="btn-home" style="background:linear-gradient(180deg,#475569,#334155); border-color:#94a3b8; box-shadow:0 5px 0 #1e293b;">🏠 HOME</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shop Modal Overlay -->
+    <div class="overlay hidden" id="screen-shop">
+      <div class="shop-modal">
+        <div class="shop-header">
+          <div class="shop-title">🛍️ 출근길 상점</div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div class="pill" style="padding:3px 9px; font-size:12px;">
+              <span class="coin-dot"></span><span id="shop-coins">0</span>
+            </div>
+            <div class="pill" style="padding:3px 9px; font-size:12px;">
+              <span class="gem-dot"></span><span id="shop-gems">0</span>
+            </div>
+            <button class="icon-btn-sm" id="btn-close-shop">✕</button>
+          </div>
+        </div>
+
+        <div class="shop-tabs">
+          <button class="shop-tab active" data-tab="skins">👔 캐릭터 스킨</button>
+          <button class="shop-tab" data-tab="pets">🐾 동행 펫</button>
+          <button class="shop-tab" data-tab="items">⚡ 특수 아이템</button>
+        </div>
+
+        <div class="shop-list" id="shop-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ==========================================
+      // 1. PERSISTENT STORAGE & GAME DATA
+      // ==========================================
+      const STORAGE_KEY = 'infinite_stairs_office_v1';
+
+      const SKINS = [
+        {
+          id: 'default',
+          name: '기본 직장인',
+          desc: '크루컷, 검은 사각 안경, 네이비 정장과 서류가방의 정석 신입사원',
+          currency: 'coin',
+          price: 0,
+          suit: '#1e3a8a',
+          suitDark: '#172554',
+          shirt: '#ffffff',
+          tie: '#1d4ed8',
+          hair: '#1f2937',
+          bag: '#78350f',
+          icon: '👔'
+        },
+        {
+          id: 'casual',
+          name: '캐주얼 직장인',
+          desc: '금요일 비즈니스 캐주얼! 슬레이트 블레이저와 밝은 하늘색 셔츠',
+          currency: 'coin',
+          price: 150,
+          suit: '#334155',
+          suitDark: '#1e293b',
+          shirt: '#e0f2fe',
+          tie: '#0284c7',
+          hair: '#1f2937',
+          bag: '#1e293b',
+          icon: '🧥'
+        },
+        {
+          id: 'executive',
+          name: '고급 정장 직장인',
+          desc: '품격 있는 차콜 블랙 맞춤 수트와 버건디 실크 넥타이',
+          currency: 'coin',
+          price: 450,
+          suit: '#18181b',
+          suitDark: '#09090b',
+          shirt: '#f8fafc',
+          tie: '#be123c',
+          hair: '#111827',
+          bag: '#451a03',
+          icon: '🕴️'
+        },
+        {
+          id: 'golden',
+          name: '특별한 황금 직장인',
+          desc: '전설의 황금 수트! 코인 획득 보너스 +20% 효과 포함',
+          currency: 'gem',
+          price: 25,
+          suit: '#eab308',
+          suitDark: '#a16207',
+          shirt: '#ffffff',
+          tie: '#dc2626',
+          hair: '#1f2937',
+          bag: '#f59e0b',
+          icon: '👑'
+        }
+      ];
+
+      const PETS = [
+        { id: 'none', name: '동행 없음', desc: '혼자서 묵묵히 계단을 오릅니다.', currency: 'coin', price: 0, icon: '🚫' },
+        { id: 'dog', name: '강아지', desc: '충직한 시바 강아지가 곁에서 함께 출근합니다.', currency: 'coin', price: 200, icon: '🐶' },
+        { id: 'cat', name: '고양이', desc: '도도한 치즈 고양이가 계단을 폴짝폴짝 따라옵니다.', currency: 'coin', price: 350, icon: '🐱' },
+        { id: 'rabbit', name: '토끼', desc: '귀여운 흰 토끼가 깡총거리며 응원합니다.', currency: 'gem', price: 15, icon: '🐰' },
+        { id: 'pig', name: '미니 코인돼지', desc: '복을 부르는 미니 황금돼지! 매 25층마다 +2 코인 보너스', currency: 'gem', price: 30, icon: '🐷' }
+      ];
+
+      const SPECIAL_ITEMS = [
+        {
+          id: 'potion',
+          name: '아메리카노 체력 회복제',
+          desc: '게임 중 버튼으로 즉시 체력 40% 회복 (소모품)',
+          currency: 'coin',
+          price: 60,
+          icon: '☕'
+        },
+        {
+          id: 'coinBoost',
+          name: '골든 명함 (코인 2배)',
+          desc: '다음 출근 게임 동안 획득하는 모든 코인 2배 적용',
+          currency: 'coin',
+          price: 120,
+          icon: '💳'
+        },
+        {
+          id: 'slowDrain',
+          name: '비타민 피로회복제',
+          desc: '다음 출근 시작 후 25초 동안 체력 감소 속도 40% 완화',
+          currency: 'gem',
+          price: 8,
+          icon: '💊'
+        }
+      ];
+
+      function loadSave() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return {
+              bestFloor: parsed.bestFloor || 0,
+              coins: parsed.coins || 0,
+              gems: parsed.gems || 0,
+              unlockedSkins: Array.isArray(parsed.unlockedSkins) ? parsed.unlockedSkins : ['default'],
+              equippedSkin: parsed.equippedSkin || 'default',
+              unlockedPets: Array.isArray(parsed.unlockedPets) ? parsed.unlockedPets : ['none'],
+              equippedPet: parsed.equippedPet || 'none',
+              potions: parsed.potions || 0,
+              coinBoostRuns: parsed.coinBoostRuns || 0,
+              slowDrainRuns: parsed.slowDrainRuns || 0,
+              soundOn: parsed.soundOn !== undefined ? parsed.soundOn : true
+            };
+          }
+        } catch (e) {}
+        return {
+          bestFloor: 0,
+          coins: 0,
+          gems: 0,
+          unlockedSkins: ['default'],
+          equippedSkin: 'default',
+          unlockedPets: ['none'],
+          equippedPet: 'none',
+          potions: 1,
+          coinBoostRuns: 0,
+          slowDrainRuns: 0,
+          soundOn: true
+        };
+      }
+
+      let saveData = loadSave();
+      function persistSave() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+        } catch (e) {}
+      }
+
+      // ==========================================
+      // 2. WEB AUDIO SYNTHESIZER (NO EXTERNAL FILES)
+      // ==========================================
+      class SoundFX {
+        constructor() {
+          this.ctx = null;
+          this.lastWarnTime = 0;
+        }
+        ensure() {
+          if (!saveData.soundOn) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+        tone(freq, type, duration, vol = 0.12, slideTo = null, delay = 0) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+          }
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        }
+        click() {
+          this.tone(520, 'triangle', 0.05, 0.09, 680);
+        }
+        step() {
+          this.tone(240, 'triangle', 0.055, 0.11, 340);
+        }
+        turn() {
+          this.tone(330, 'sine', 0.075, 0.12, 520);
+        }
+        coin(big = false) {
+          if (big) {
+            this.tone(987.77, 'sine', 0.08, 0.13, null, 0);
+            this.tone(1318.5, 'sine', 0.16, 0.14, null, 0.06);
+          } else {
+            this.tone(1046.5, 'sine', 0.11, 0.11, 1318.5);
+          }
+        }
+        gem() {
+          this.tone(1174.66, 'triangle', 0.09, 0.13, null, 0);
+          this.tone(1567.98, 'triangle', 0.09, 0.13, null, 0.05);
+          this.tone(2093.0, 'sine', 0.18, 0.14, null, 0.1);
+        }
+        bonus() {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            this.tone(f, 'triangle', 0.12, 0.13, null, i * 0.055);
+          });
+        }
+        elevator() {
+          this.tone(220, 'sawtooth', 0.45, 0.08, 660);
+        }
+        warn() {
+          const now = performance.now();
+          if (now - this.lastWarnTime < 750) return;
+          this.lastWarnTime = now;
+          this.tone(440, 'sine', 0.09, 0.08, 390);
+        }
+        gameover() {
+          this.tone(360, 'sawtooth', 0.18, 0.13, 260, 0);
+          this.tone(240, 'sawtooth', 0.32, 0.13, 120, 0.16);
+        }
+        newRecord() {
+          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+            this.tone(f, 'triangle', 0.16, 0.15, null, i * 0.08);
+          });
+        }
+      }
+      const sfx = new SoundFX();
+
+      // ==========================================
+      // 3. CANVAS SETUP & STATE
+      // ==========================================
+      const shell = document.getElementById('app-shell');
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d');
+      const previewCanvas = document.getElementById('preview-canvas');
+      const pctx = previewCanvas.getContext('2d');
+
+      let W = 400;
+      let H = 711;
+      function resizeCanvas() {
+        const rect = shell.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = rect.width;
+        H = rect.height;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Isometric step dimensions
+      const STEP_DX = 54;
+      const STEP_DY = 32;
+
+      // Game State
+      let mode = 'TITLE'; // TITLE | PLAYING | ELEVATOR | FALLING | GAMEOVER
+      let floor = 0;
+      let hp = 100;
+      let runCoins = 0;
+      let runGems = 0;
+      let playerDir = 1; // 1 = right-up, -1 = left-up
+      let playerX = 0;   // logical grid X
+      let playerY = 0;   // logical grid Y (equals floor)
+      let camX = 0;
+      let camY = 0;
+
+      // Animations
+      let hopTimer = 0;
+      let walkFrame = 0;
+      let fallVy = 0;
+      let fallOffsetY = 0;
+      let fallRot = 0;
+      let elevatorRemaining = 0;
+      let elevatorTimer = 0;
+      let elapsedPlayTime = 0;
+
+      // Active bonuses
+      let pigStepsLeft = 0;
+      let duckStepsLeft = 0;
+      let activeCoinMultiplier = 1;
+      let activeSlowDrainTimer = 0;
+
+      // Stairs array: index = floor number
+      // stair[i] = { x, y, dirToNext, item: null | 'coin1' | 'coin5' | 'pig' | 'duck' }
+      let stairs = [];
+      let particles = [];
+      let floatingTexts = [];
+      let stars = Array.from({ length: 55 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        r: 0.8 + Math.random() * 1.8,
+        twinkle: Math.random() * Math.PI * 2
+      }));
+
+      // ==========================================
+      // 4. DIFFICULTY & BACKGROUND ZONES
+      // ==========================================
+      function getZoneInfo(f) {
+        if (f <= 100) {
+          return {
+            name: '모던 오피스',
+            top: [30, 58, 138],
+            bottom: [15, 23, 42],
+            accent: '#38bdf8',
+            type: 'office'
+          };
+        } else if (f <= 300) {
+          return {
+            name: '도심 고층 빌딩',
+            top: [14, 116, 144],
+            bottom: [30, 41, 59],
+            accent: '#fde047',
+            type: 'city'
+          };
+        } else if (f <= 500) {
+          return {
+            name: '구름 위 고층 공간',
+            top: [56, 189, 248],
+            bottom: [186, 230, 253],
+            accent: '#ffffff',
+            type: 'clouds'
+          };
+        } else if (f <= 999) {
+          return {
+            name: '하늘과 우주 판타지',
+            top: [88, 28, 135],
+            bottom: [236, 72, 153],
+            accent: '#f0abfc',
+            type: 'fantasy'
+          };
+        } else if (f <= 1999) {
+          return {
+            name: '은하수 우주 공간',
+            top: [9, 13, 36],
+            bottom: [49, 46, 129],
+            accent: '#a5b4fc',
+            type: 'galaxy'
+          };
+        } else {
+          return {
+            name: '신비로운 무한의 공간',
+            top: [6, 78, 59],
+            bottom: [17, 24, 39],
+            accent: '#6ee7b7',
+            type: 'infinite'
+          };
+        }
+      }
+
+      // Smoothly interpolated sky color
+      let currentTopRGB = [30, 58, 138];
+      let currentBotRGB = [15, 23, 42];
+
+      // HP Drain per second by floor curve (capped at 2000F)
+      function getHpDrainPerSec(f) {
+        let rate = 6.5;
+        if (f <= 100) {
+          rate = 6.5 + (f / 100) * 3.5; // 6.5 -> 10.0
+        } else if (f <= 300) {
+          rate = 10.0 + ((f - 100) / 200) * 5.0; // 10.0 -> 15.0
+        } else if (f <= 500) {
+          rate = 15.0 + ((f - 300) / 200) * 5.5; // 15.0 -> 20.5
+        } else if (f <= 699) {
+          rate = 20.5 + ((f - 500) / 200) * 6.5; // 20.5 -> 27.0
+        } else if (f <= 999) {
+          rate = 27.0 + ((f - 700) / 300) * 7.5; // 27.0 -> 34.5
+        } else if (f <= 1999) {
+          rate = 34.5 + ((f - 1000) / 1000) * 6.5; // 34.5 -> 41.0
+        } else {
+          rate = 41.0; // Capped at 2000F+
+        }
+        if (activeSlowDrainTimer > 0) {
+          rate *= 0.6;
+        }
+        return rate;
+      }
+
+      // ==========================================
+      // 5. STAIR GENERATION
+      // ==========================================
+      function generateStairsUpTo(targetFloor) {
+        if (stairs.length === 0) {
+          stairs.push({ x: 0, y: 0, dirToNext: 1, item: null });
+        }
+        while (stairs.length <= targetFloor) {
+          const prevIdx = stairs.length - 1;
+          const prev = stairs[prevIdx];
+          const nx = prev.x + prev.dirToNext;
+          const ny = prev.y + 1;
+
+          // Choose next direction (keep within reasonable horizontal bounds so it feels natural)
+          let nextDir = Math.random() < 0.52 ? prev.dirToNext : -prev.dirToNext;
+          if (nx > 5) nextDir = -1;
+          if (nx < -5) nextDir = 1;
+          if (prevIdx === 0) nextDir = 1;
+
+          // Spawn items on new stair
+          let item = null;
+          if (ny >= 3) {
+            const r = Math.random();
+            if (r < 0.012) {
+              item = 'duck'; // Red Gem Duck (rare)
+            } else if (r < 0.032) {
+              item = 'pig';  // Yellow Coin Pig (uncommon)
+            } else if (r < 0.095) {
+              item = 'coin5'; // Big gold coin
+            } else if (r < 0.30) {
+              item = 'coin1'; // Small gold coin
+            }
+          }
+
+          stairs.push({ x: nx, y: ny, dirToNext: nextDir, item });
+        }
+      }
+
+      // ==========================================
+      // 6. PIXEL-ART RENDERING ENGINE
+      // ==========================================
+      function drawPixelRect(c, x, y, w, h, color) {
+        c.fillStyle = color;
+        c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      }
+
+      // Draw Cute 3D-feel Pixel-Art Businessman
+      function drawBusinessman(c, cx, cy, dir, skinId, walkPhase, hopOffset, falling, fallAngle) {
+        const skin = SKINS.find(s => s.id === skinId) || SKINS[0];
+        c.save();
+        c.translate(cx, cy - hopOffset);
+        if (falling) {
+          c.rotate(fallAngle);
+        }
+        // Flip horizontally based on facing direction (1 = right, -1 = left)
+        c.scale(dir, 1);
+
+        const p = 3; // pixel unit size for crisp arcade look
+        const swing = Math.sin(walkPhase * Math.PI) * 3.5;
+
+        // Ground shadow
+        if (!falling) {
+          c.fillStyle = 'rgba(0,0,0,0.28)';
+          c.beginPath();
+          c.ellipse(0, 2 + hopOffset * 0.5, 16, 6, 0, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        // Back Arm
+        drawPixelRect(c, -2 * p - swing * 0.5, -13 * p, 2.5 * p, 6 * p, skin.suitDark);
+
+        // Legs & Dress Shoes
+        const leftLegY = swing > 0 ? -swing * 0.6 : 0;
+        const rightLegY = swing < 0 ? swing * 0.6 : 0;
+        // Back leg
+        drawPixelRect(c, -2.5 * p - swing * 0.6, -6 * p + leftLegY, 2.5 * p, 5 * p, skin.suitDark);
+        drawPixelRect(c, -2.5 * p - swing * 0.6, -1.2 * p + leftLegY, 3.2 * p, 1.4 * p, '#09090b'); // shoe
+        // Front leg
+        drawPixelRect(c, 0.5 * p + swing * 0.6, -6 * p + rightLegY, 2.5 * p, 5 * p, skin.suit);
+        drawPixelRect(c, 0.5 * p + swing * 0.6, -1.2 * p + rightLegY, 3.4 * p, 1.4 * p, '#18181b'); // shoe
+
+        // Torso (Suit Jacket)
+        drawPixelRect(c, -3.5 * p, -14 * p, 7.5 * p, 8.2 * p, skin.suit);
+        // Suit 3D shading on back
+        drawPixelRect(c, -3.5 * p, -14 * p, 2 * p, 8.2 * p, skin.suitDark);
+
+        // White Dress Shirt V-neck
+        drawPixelRect(c, 0.5 * p, -14 * p, 3 * p, 5 * p, skin.shirt);
+        // Dark Blue / Accent Tie
+        drawPixelRect(c, 1.5 * p, -13.5 * p, 1.3 * p, 4.5 * p, skin.tie);
+
+        // Head (Warm skin tone with 3D shading)
+        drawPixelRect(c, -3.8 * p, -22.5 * p, 8.2 * p, 8.5 * p, '#fed7aa');
+        drawPixelRect(c, -3.8 * p, -22.5 * p, 2 * p, 8.5 * p, '#fdba74'); // cheek shadow
+
+        // Short Clean Crew Cut Hair
+        drawPixelRect(c, -4.2 * p, -24.2 * p, 8.8 * p, 2.6 * p, skin.hair);
+        drawPixelRect(c, -4.2 * p, -22.5 * p, 2.2 * p, 5.2 * p, skin.hair); // back taper
+        drawPixelRect(c, 3.6 * p, -23.2 * p, 1.2 * p, 1.4 * p, skin.hair);  // crisp front hairline
+
+        // Thick Black Rectangular Horn-Rimmed Glasses (Signature Feature!)
+        // Left/Back lens frame
+        drawPixelRect(c, -0.3 * p, -19.8 * p, 2.6 * p, 2.5 * p, '#09090b');
+        drawPixelRect(c, 0.1 * p, -19.3 * p, 1.8 * p, 1.5 * p, '#e0f2fe');
+        // Bridge
+        drawPixelRect(c, 2.2 * p, -19.3 * p, 0.8 * p, 0.7 * p, '#09090b');
+        // Right/Front lens frame
+        drawPixelRect(c, 2.8 * p, -19.8 * p, 2.8 * p, 2.5 * p, '#09090b');
+        drawPixelRect(c, 3.2 * p, -19.3 * p, 2.0 * p, 1.5 * p, '#e0f2fe');
+        // Temple arm
+        drawPixelRect(c, -2.5 * p, -19.3 * p, 2.3 * p, 0.7 * p, '#09090b');
+
+        // Expression (Determined vs Startled on Game Over)
+        if (falling) {
+          // Open startled mouth & sweat drop
+          drawPixelRect(c, 1.5 * p, -16.2 * p, 2 * p, 1.6 * p, '#991b1b');
+          drawPixelRect(c, -2.8 * p, -21 * p, 1.2 * p, 2 * p, '#38bdf8');
+        } else {
+          // Subtle confident mouth
+          drawPixelRect(c, 1.8 * p, -15.8 * p, 1.8 * p, 0.7 * p, '#9a3412');
+        }
+
+        // Front Arm & Swinging Rectangular Briefcase
+        const armAngle = Math.sin(walkPhase * Math.PI) * 0.35;
+        c.save();
+        c.translate(0.5 * p, -13 * p);
+        c.rotate(armAngle);
+        // Sleeve
+        drawPixelRect(c, -1 * p, 0, 2.6 * p, 5.2 * p, skin.suit);
+        // Hand
+        drawPixelRect(c, -0.8 * p, 5 * p, 2.2 * p, 1.6 * p, '#fed7aa');
+        // Briefcase Handle
+        drawPixelRect(c, -1.2 * p, 6.4 * p, 3 * p, 1.2 * p, '#18181b');
+        // Rectangular Briefcase Body
+        drawPixelRect(c, -3.5 * p, 7.4 * p, 7.6 * p, 5.2 * p, skin.bag);
+        // Briefcase 3D highlight & brass clasp
+        drawPixelRect(c, -3.5 * p, 7.4 * p, 7.6 * p, 1.2 * p, 'rgba(255,255,255,0.18)');
+        drawPixelRect(c, -0.5 * p, 8.8 * p, 1.6 * p, 1.2 * p, '#fbbf24');
+        c.restore();
+
+        c.restore();
+      }
+
+      // Draw Companion Pet behind protagonist
+      function drawPet(c, cx, cy, dir, petId, t) {
+        if (!petId || petId === 'none') return;
+        const bounce = Math.abs(Math.sin(t * 7)) * 5;
+        c.save();
+        c.translate(cx - dir * 30, cy + 6 - bounce);
+        c.scale(dir, 1);
+
+        if (petId === 'dog') {
+          drawPixelRect(c, -9, -12, 16, 10, '#f59e0b');
+          drawPixelRect(c, 2, -19, 11, 10, '#fbbf24');
+          drawPixelRect(c, 3, -23, 3, 4, '#b45309');
+          drawPixelRect(c, 9, -23, 3, 4, '#b45309');
+          drawPixelRect(c, 9, -16, 2, 2, '#09090b');
+          drawPixelRect(c, -12, -15, 4, 4, '#fbbf24');
+        } else if (petId === 'cat') {
+          drawPixelRect(c, -8, -11, 14, 9, '#fdba74');
+          drawPixelRect(c, 2, -18, 10, 9, '#fed7aa');
+          drawPixelRect(c, 2, -22, 3, 4, '#ea580c');
+          drawPixelRect(c, 9, -22, 3, 4, '#ea580c');
+          drawPixelRect(c, 8, -15, 2, 2, '#09090b');
+          drawPixelRect(c, -12, -17, 3, 8, '#ea580c');
+        } else if (petId === 'rabbit') {
+          drawPixelRect(c, -8, -11, 14, 9, '#f8fafc');
+          drawPixelRect(c, 2, -18, 10, 9, '#ffffff');
+          drawPixelRect(c, 3, -27, 3, 9, '#ffffff');
+          drawPixelRect(c, 8, -27, 3, 9, '#fbcfe8');
+          drawPixelRect(c, 8, -15, 2, 2, '#dc2626');
+        } else if (petId === 'pig') {
+          drawPixelRect(c, -9, -12, 16, 10, '#facc15');
+          drawPixelRect(c, 3, -17, 10, 9, '#fde047');
+          drawPixelRect(c, 11, -14, 4, 4, '#f59e0b');
+          drawPixelRect(c, 8, -16, 2, 2, '#09090b');
+        }
+        c.restore();
+      }
+
+      // Draw Isometric Stair Block
+      function drawIsoStair(c, sx, sy, floorNum, dirToNext) {
+        const w = 52;
+        const d = 26;
+        const h = 16;
+
+        // Top face
+        c.beginPath();
+        c.moveTo(sx, sy - d / 2);
+        c.lineTo(sx + w / 2, sy);
+        c.lineTo(sx, sy + d / 2);
+        c.lineTo(sx - w / 2, sy);
+        c.closePath();
+        c.fillStyle = floorNum % 2 === 0 ? '#f8fafc' : '#e2e8f0';
+        c.fill();
+        c.strokeStyle = '#94a3b8';
+        c.lineWidth = 1;
+        c.stroke();
+
+        // Left vertical face
+        c.beginPath();
+        c.moveTo(sx - w / 2, sy);
+        c.lineTo(sx, sy + d / 2);
+        c.lineTo(sx, sy + d / 2 + h);
+        c.lineTo(sx - w / 2, sy + h);
+        c.closePath();
+        c.fillStyle = '#64748b';
+        c.fill();
+
+        // Right vertical face
+        c.beginPath();
+        c.moveTo(sx, sy + d / 2);
+        c.lineTo(sx + w / 2, sy);
+        c.lineTo(sx + w / 2, sy + h);
+        c.lineTo(sx, sy + d / 2 + h);
+        c.closePath();
+        c.fillStyle = '#334155';
+        c.fill();
+
+        // Direction guide chevron on top of stair
+        c.save();
+        c.translate(sx, sy);
+        c.fillStyle = dirToNext === 1 ? 'rgba(59, 130, 246, 0.35)' : 'rgba(245, 158, 11, 0.35)';
+        c.beginPath();
+        if (dirToNext === 1) {
+          c.moveTo(4, -4);
+          c.lineTo(12, -1);
+          c.lineTo(6, 3);
+        } else {
+          c.moveTo(-4, -4);
+          c.lineTo(-12, -1);
+          c.lineTo(-6, 3);
+        }
+        c.closePath();
+        c.fill();
+        c.restore();
+
+        // Milestone floor marker every 50F
+        if (floorNum > 0 && floorNum % 50 === 0) {
+          c.fillStyle = '#fde047';
+          c.font = 'bold 10px sans-serif';
+          c.textAlign = 'center';
+          c.fillText(`${floorNum}F`, sx, sy + d / 2 + 12);
+        }
+      }
+
+      // Draw Collectibles on Stairs
+      function drawStairItem(c, sx, sy, item, t) {
+        if (!item) return;
+        const bob = Math.sin(t * 5 + sx) * 4;
+        c.save();
+        c.translate(sx, sy - 16 + bob);
+
+        if (item === 'coin1') {
+          c.fillStyle = '#f59e0b';
+          c.beginPath();
+          c.arc(0, 0, 8, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#fde047';
+          c.beginPath();
+          c.arc(-1.5, -1.5, 5.5, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#b45309';
+          c.font = 'bold 9px sans-serif';
+          c.textAlign = 'center';
+          c.fillText('1', 0, 3);
+        } else if (item === 'coin5') {
+          c.fillStyle = '#d97706';
+          c.beginPath();
+          c.arc(0, 0, 12, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#fef08a';
+          c.beginPath();
+          c.arc(-2, -2, 8.5, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#92400e';
+          c.font = 'bold 11px sans-serif';
+          c.textAlign = 'center';
+          c.fillText('5', 0, 4);
+        } else if (item === 'pig') {
+          // Cute Yellow Coin Pig
+          drawPixelRect(c, -12, -10, 24, 16, '#facc15');
+          drawPixelRect(c, -10, -14, 5, 4, '#eab308');
+          drawPixelRect(c, 5, -14, 5, 4, '#eab308');
+          drawPixelRect(c, -4, -4, 8, 6, '#f59e0b');
+          drawPixelRect(c, -7, -7, 2.5, 2.5, '#09090b');
+          drawPixelRect(c, 4.5, -7, 2.5, 2.5, '#09090b');
+          drawPixelRect(c, -3, -10, 6, 2, '#92400e'); // coin slot
+        } else if (item === 'duck') {
+          // Cute Red Gem Duck
+          drawPixelRect(c, -11, -6, 22, 12, '#ef4444');
+          drawPixelRect(c, -4, -15, 13, 10, '#f87171');
+          drawPixelRect(c, 7, -11, 7, 4, '#facc15'); // beak
+          drawPixelRect(c, 2, -12, 2.5, 2.5, '#09090b'); // eye
+          // Gem icon above duck
+          c.fillStyle = '#e879f9';
+          c.beginPath();
+          c.moveTo(0, -24);
+          c.lineTo(5, -19);
+          c.lineTo(0, -14);
+          c.lineTo(-5, -19);
+          c.closePath();
+          c.fill();
+        }
+        c.restore();
+      }
+
+      // Draw Dynamic Background per Floor Zone
+      function drawBackground(c, t) {
+        const zone = getZoneInfo(floor);
+        for (let i = 0; i < 3; i++) {
+          currentTopRGB[i] += (zone.top[i] - currentTopRGB[i]) * 0.04;
+          currentBotRGB[i] += (zone.bottom[i] - currentBotRGB[i]) * 0.04;
+        }
+        const grad = c.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, `rgb(${Math.round(currentTopRGB[0])},${Math.round(currentTopRGB[1])},${Math.round(currentTopRGB[2])})`);
+        grad.addColorStop(1, `rgb(${Math.round(currentBotRGB[0])},${Math.round(currentBotRGB[1])},${Math.round(currentBotRGB[2])})`);
+        c.fillStyle = grad;
+        c.fillRect(0, 0, W, H);
+
+        // Zone-specific ambient details
+        if (zone.type === 'office') {
+          // Modern Office glass grid & distant tower silhouettes
+          c.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+          c.lineWidth = 1;
+          const offset = (camY * 0.15) % 60;
+          for (let y = offset; y < H; y += 60) {
+            c.beginPath();
+            c.moveTo(0, y);
+            c.lineTo(W, y);
+            c.stroke();
+          }
+          for (let x = 40; x < W; x += 80) {
+            c.beginPath();
+            c.moveTo(x, 0);
+            c.lineTo(x, H);
+            c.stroke();
+          }
+        } else if (zone.type === 'city') {
+          // Skyscraper silhouettes with lit windows
+          c.fillStyle = 'rgba(15, 23, 42, 0.35)';
+          const buildings = [
+            { x: 15, w: 65, h: 280 },
+            { x: 95, w: 85, h: 360 },
+            { x: W - 160, w: 70, h: 310 },
+            { x: W - 75, w: 60, h: 240 }
+          ];
+          buildings.forEach(b => {
+            c.fillRect(b.x, H - b.h, b.w, b.h);
+            c.fillStyle = 'rgba(253, 224, 71, 0.25)';
+            for (let wy = H - b.h + 16; wy < H - 40; wy += 22) {
+              for (let wx = b.x + 10; wx < b.x + b.w - 12; wx += 16) {
+                c.fillRect(wx, wy, 8, 10);
+              }
+            }
+            c.fillStyle = 'rgba(15, 23, 42, 0.35)';
+          });
+        } else if (zone.type === 'clouds') {
+          // Fluffy clouds drifting
+          c.fillStyle = 'rgba(255, 255, 255, 0.35)';
+          for (let i = 0; i < 6; i++) {
+            const cx = ((i * 95 + t * 14) % (W + 120)) - 60;
+            const cy = 120 + i * 95;
+            c.beginPath();
+            c.arc(cx, cy, 28, 0, Math.PI * 2);
+            c.arc(cx + 24, cy - 6, 34, 0, Math.PI * 2);
+            c.arc(cx + 52, cy + 2, 26, 0, Math.PI * 2);
+            c.fill();
+          }
+        } else {
+          // Stars, Nebula, Milky Way for high-altitude & space zones
+          stars.forEach(st => {
+            const alpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 2.2 + st.twinkle));
+            c.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+            c.beginPath();
+            c.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2);
+            c.fill();
+          });
+          if (zone.type === 'galaxy' || zone.type === 'infinite') {
+            const neb = c.createRadialGradient(W * 0.5, H * 0.35, 10, W * 0.5, H * 0.35, W * 0.6);
+            neb.addColorStop(0, zone.type === 'galaxy' ? 'rgba(129, 140, 248, 0.22)' : 'rgba(52, 211, 153, 0.22)');
+            neb.addColorStop(1, 'rgba(0,0,0,0)');
+            c.fillStyle = neb;
+            c.fillRect(0, 0, W, H);
+          }
+        }
+      }
+
+      // ==========================================
+      // 7. PARTICLES & FLOATING POPUPS
+      // ==========================================
+      function spawnParticles(x, y, color, count = 12) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 45 + Math.random() * 110;
+          particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 35,
+            life: 0.45 + Math.random() * 0.25,
+            maxLife: 0.7,
+            color,
+            size: 3 + Math.random() * 3
+          });
+        }
+      }
+
+      function spawnFloatingText(x, y, text, color = '#fde047') {
+        floatingTexts.push({
+          x, y,
+          text,
+          color,
+          life: 0.85
+        });
+      }
+
+      const eventBannerEl = document.getElementById('event-banner');
+      function showCenterBanner(text, bg, color = '#fff') {
+        const div = document.createElement('div');
+        div.className = 'banner-pill';
+        div.style.background = bg;
+        div.style.color = color;
+        div.textContent = text;
+        eventBannerEl.appendChild(div);
+        setTimeout(() => div.remove(), 1550);
+      }
+
+      // ==========================================
+      // 8. CORE GAMEPLAY LOGIC
+      // ==========================================
+      const hudFloor = document.getElementById('hud-floor');
+      const hudZone = document.getElementById('hud-zone');
+      const hudCoins = document.getElementById('hud-coins');
+      const hudGems = document.getElementById('hud-gems');
+      const hudHpText = document.getElementById('hud-hp-text');
+      const hudHpFill = document.getElementById('hud-hp-fill');
+      const dangerVignette = document.getElementById('danger-vignette');
+      const bonusStrip = document.getElementById('bonus-strip');
+      const ingameActions = document.getElementById('ingame-actions');
+      const btnUsePotion = document.getElementById('btn-use-potion');
+      const potionCountLabel = document.getElementById('potion-count-label');
+      const btnElevator = document.getElementById('btn-elevator');
+      const elevatorCostLabel = document.getElementById('elevator-cost-label');
+
+      const ELEVATOR_FLOORS = 30;
+      const ELEVATOR_COST = 50;
+
+      function updateHUD() {
+        hudFloor.textContent = floor;
+        const zone = getZoneInfo(floor);
+        hudZone.textContent = `${floor}F · ${zone.name}`;
+        hudCoins.textContent = saveData.coins;
+        hudGems.textContent = saveData.gems;
+
+        const clampedHp = Math.max(0, Math.min(100, hp));
+        hudHpText.textContent = `${Math.ceil(clampedHp)}%`;
+        hudHpFill.style.width = `${clampedHp}%`;
+
+        hudHpFill.classList.remove('low', 'critical');
+        dangerVignette.classList.remove('warn', 'critical');
+        shell.classList.remove('shake-critical');
+
+        if (mode === 'PLAYING' || mode === 'ELEVATOR') {
+          if (clampedHp <= 10) {
+            hudHpFill.classList.add('critical');
+            dangerVignette.classList.add('critical');
+            shell.classList.add('shake-critical');
+            sfx.warn();
+          } else if (clampedHp <= 30) {
+            hudHpFill.classList.add('low');
+            dangerVignette.classList.add('warn');
+          }
+        }
+
+        // Active bonus badges
+        let html = '';
+        if (pigStepsLeft > 0) {
+          html += `<span class="bonus-tag bonus-pig">🐷 코인돼지 보너스 (${pigStepsLeft}칸 남음)</span>`;
+        }
+        if (duckStepsLeft > 0) {
+          html += `<span class="bonus-tag bonus-duck">🦆 젬오리 보너스 (${duckStepsLeft}칸 남음)</span>`;
+        }
+        if (activeCoinMultiplier > 1) {
+          html += `<span class="bonus-tag bonus-item">💳 코인 x${activeCoinMultiplier.toFixed(1)}</span>`;
+        }
+        if (activeSlowDrainTimer > 0) {
+          html += `<span class="bonus-tag bonus-item">💊 체력감소 완화 ${Math.ceil(activeSlowDrainTimer)}초</span>`;
+        }
+        bonusStrip.innerHTML = html;
+
+        // In-game action buttons
+        if (mode === 'PLAYING') {
+          ingameActions.style.display = 'flex';
+          potionCountLabel.textContent = `(${saveData.potions})`;
+          btnUsePotion.disabled = saveData.potions <= 0 || hp >= 99;
+          elevatorCostLabel.textContent = `${ELEVATOR_COST} 코인`;
+          btnElevator.disabled = saveData.coins < ELEVATOR_COST;
+        } else {
+          ingameActions.style.display = 'none';
+        }
+      }
+
+      function addCoins(baseAmount, screenX, screenY) {
+        const skinBonus = saveData.equippedSkin === 'golden' ? 1.2 : 1.0;
+        const total = Math.max(1, Math.round(baseAmount * activeCoinMultiplier * skinBonus));
+        saveData.coins += total;
+        runCoins += total;
+        persistSave();
+        if (screenX !== null) {
+          spawnFloatingText(screenX, screenY - 26, `+${total}`, '#fde047');
+        }
+      }
+
+      function addGems(amount, screenX, screenY) {
+        saveData.gems += amount;
+        runGems += amount;
+        persistSave();
+        if (screenX !== null) {
+          spawnFloatingText(screenX, screenY - 34, `+${amount} GEM`, '#f0abfc');
+        }
+      }
+
+      function startGame() {
+        sfx.click();
+        mode = 'PLAYING';
+        floor = 0;
+        hp = 100;
+        runCoins = 0;
+        runGems = 0;
+        playerDir = 1;
+        playerX = 0;
+        playerY = 0;
+        camX = 0;
+        camY = 0;
+        hopTimer = 0;
+        walkFrame = 0;
+        fallVy = 0;
+        fallOffsetY = 0;
+        fallRot = 0;
+        elevatorRemaining = 0;
+        pigStepsLeft = 0;
+        duckStepsLeft = 0;
+        elapsedPlayTime = 0;
+        particles = [];
+        floatingTexts = [];
+
+        // Consume queued run boosters if owned
+        activeCoinMultiplier = 1;
+        if (saveData.coinBoostRuns > 0) {
+          saveData.coinBoostRuns -= 1;
+          activeCoinMultiplier = 2;
+          showCenterBanner('💳 골든 명함 발동! 코인 2배 획득!', 'linear-gradient(90deg,#1d4ed8,#3b82f6)');
+        }
+        activeSlowDrainTimer = 0;
+        if (saveData.slowDrainRuns > 0) {
+          saveData.slowDrainRuns -= 1;
+          activeSlowDrainTimer = 25;
+          showCenterBanner('💊 피로회복제 발동! 25초간 체력 감소 완화!', 'linear-gradient(90deg,#059669,#10b981)');
+        }
+        persistSave();
+
+        stairs = [];
+        generateStairsUpTo(60);
+
+        document.getElementById('screen-title').classList.add('hidden');
+        document.getElementById('screen-gameover').classList.add('hidden');
+        document.getElementById('screen-shop').classList.add('hidden');
+        updateHUD();
+      }
+
+      function triggerGameOver(reasonText) {
+        if (mode === 'FALLING' || mode === 'GAMEOVER') return;
+        mode = 'FALLING';
+        fallVy = -140;
+        fallOffsetY = 0;
+        fallRot = 0;
+        sfx.gameover();
+        updateHUD();
+
+        const isNewRecord = floor > saveData.bestFloor;
+        if (isNewRecord) {
+          saveData.bestFloor = floor;
+          persistSave();
+        }
+
+        setTimeout(() => {
+          mode = 'GAMEOVER';
+          updateHUD();
+          document.getElementById('go-reason').textContent = reasonText;
+          document.getElementById('go-floor').textContent = `${floor} 층`;
+          document.getElementById('go-coins').textContent = `+${runCoins}`;
+          document.getElementById('go-gems').textContent = `+${runGems}`;
+          document.getElementById('go-best').textContent = `${saveData.bestFloor} 층`;
+          const nrBadge = document.getElementById('go-new-record');
+          if (isNewRecord && floor > 0) {
+            nrBadge.style.display = 'inline-block';
+            sfx.newRecord();
+          } else {
+            nrBadge.style.display = 'none';
+          }
+          document.getElementById('screen-gameover').classList.remove('hidden');
+        }, 680);
+      }
+
+      // Execute single climb or turn+climb step
+      function handleStepInput(shouldTurn) {
+        if (mode !== 'PLAYING') return;
+
+        if (shouldTurn) {
+          playerDir = -playerDir;
+          sfx.turn();
+        } else {
+          sfx.step();
+        }
+
+        const nextFloor = floor + 1;
+        generateStairsUpTo(nextFloor + 45);
+        const targetStair = stairs[nextFloor];
+
+        // Move character forward in current facing direction
+        playerX += playerDir;
+        playerY = nextFloor;
+        floor = nextFloor;
+        hopTimer = 1.0;
+        walkFrame += 1;
+
+        const screenPx = W * 0.5;
+        const screenPy = H * 0.56;
+
+        // Check if character stepped onto the actual next stair!
+        if (!targetStair || targetStair.x !== playerX) {
+          triggerGameOver('계단 방향을 잘못 판단해 발을 헛디뎠습니다!');
+          return;
+        }
+
+        // Slight stamina micro-recovery on successful climb so active rhythmic play feels great
+        hp = Math.min(100, hp + 0.65);
+
+        // Mini Coin Pig Pet passive bonus every 25 floors
+        if (saveData.equippedPet === 'pig' && floor % 25 === 0) {
+          addCoins(2, screenPx, screenPy - 10);
+          spawnParticles(screenPx, screenPy - 20, '#fde047', 8);
+        }
+
+        // Active Coin Pig Bonus (1 coin per step for 20 steps)
+        if (pigStepsLeft > 0) {
+          pigStepsLeft -= 1;
+          addCoins(1, screenPx + 18, screenPy - 12);
+          spawnParticles(screenPx, screenPy - 20, '#facc15', 5);
+        }
+
+        // Active Gem Duck Bonus (1 gem per step for 5 steps)
+        if (duckStepsLeft > 0) {
+          duckStepsLeft -= 1;
+          addGems(1, screenPx - 18, screenPy - 12);
+          spawnParticles(screenPx, screenPy - 20, '#e879f9', 7);
+        }
+
+        // Collect Item on Target Stair
+        if (targetStair.item) {
+          const item = targetStair.item;
+          targetStair.item = null;
+
+          if (item === 'coin1') {
+            sfx.coin(false);
+            addCoins(1, screenPx, screenPy);
+            spawnParticles(screenPx, screenPy - 16, '#fde047', 10);
+          } else if (item === 'coin5') {
+            sfx.coin(true);
+            addCoins(5, screenPx, screenPy);
+            spawnParticles(screenPx, screenPy - 16, '#f59e0b', 18);
+          } else if (item === 'pig') {
+            sfx.bonus();
+            pigStepsLeft = 20;
+            spawnParticles(screenPx, screenPy - 20, '#facc15', 24);
+            showCenterBanner('🐷 노란색 코인돼지! +20 BONUS 발동!', 'linear-gradient(90deg,#f59e0b,#fbbf24)', '#451a03');
+          } else if (item === 'duck') {
+            sfx.gem();
+            duckStepsLeft = 5;
+            spawnParticles(screenPx, screenPy - 20, '#f43f5e', 24);
+            showCenterBanner('🦆 붉은색 젬오리! +5 GEM BONUS 발동!', 'linear-gradient(90deg,#e11d48,#a855f7)', '#ffffff');
+          }
+        }
+
+        updateHUD();
+      }
+
+      // Elevator Feature (+30 Floors)
+      function activateElevator() {
+        if (mode !== 'PLAYING') return;
+        if (saveData.coins < ELEVATOR_COST) return;
+
+        saveData.coins -= ELEVATOR_COST;
+        persistSave();
+        sfx.elevator();
+        mode = 'ELEVATOR';
+        elevatorRemaining = ELEVATOR_FLOORS;
+        elevatorTimer = 0;
+        generateStairsUpTo(floor + ELEVATOR_FLOORS + 45);
+        showCenterBanner(`🛗 초고속 엘리베이터 탑승! +${ELEVATOR_FLOORS}층 이동!`, 'linear-gradient(90deg,#1d4ed8,#06b6d4)');
+        updateHUD();
+      }
+
+      // Americano Stamina Potion
+      function usePotion() {
+        if (mode !== 'PLAYING' || saveData.potions <= 0 || hp >= 99) return;
+        saveData.potions -= 1;
+        persistSave();
+        hp = Math.min(100, hp + 40);
+        sfx.bonus();
+        spawnParticles(W * 0.5, H * 0.55, '#34d399', 18);
+        spawnFloatingText(W * 0.5, H * 0.48, '+40% HP!', '#6ee7b7');
+        updateHUD();
+      }
+
+      // ==========================================
+      // 9. SHOP UI RENDERING
+      // ==========================================
+      let currentShopTab = 'skins';
+      const shopListEl = document.getElementById('shop-list');
+
+      function renderShop() {
+        document.getElementById('shop-coins').textContent = saveData.coins;
+        document.getElementById('shop-gems').textContent = saveData.gems;
+        shopListEl.innerHTML = '';
+
+        if (currentShopTab === 'skins') {
+          SKINS.forEach(skin => {
+            const owned = saveData.unlockedSkins.includes(skin.id);
+            const equipped = saveData.equippedSkin === skin.id;
+            const canAfford = skin.currency === 'coin' ? saveData.coins >= skin.price : saveData.gems >= skin.price;
+
+            const card = document.createElement('div');
+            card.className = `shop-item-card ${equipped ? 'equipped' : ''}`;
+            card.innerHTML = `
+              <div class="shop-item-info">
+                <div class="shop-icon-box">${skin.icon}</div>
+                <div>
+                  <div class="shop-item-name">${skin.name}</div>
+                  <div class="shop-item-desc">${skin.desc}</div>
+                </div>
+              </div>
+            `;
+            const btn = document.createElement('button');
+            if (equipped) {
+              btn.className = 'shop-buy-btn equipped-btn';
+              btn.textContent = '장착중';
+            } else if (owned) {
+              btn.className = 'shop-buy-btn equip-btn';
+              btn.textContent = '장착하기';
+              btn.onclick = () => {
+                sfx.click();
+                saveData.equippedSkin = skin.id;
+                persistSave();
+                renderShop();
+              };
+            } else {
+              btn.className = `shop-buy-btn ${skin.currency === 'gem' ? 'gem-price' : ''}`;
+              btn.textContent = skin.currency === 'coin' ? `🪙 ${skin.price}` : `💎 ${skin.price}`;
+              btn.disabled = !canAfford;
+              btn.onclick = () => {
+                if (!canAfford) return;
+                if (skin.currency === 'coin') saveData.coins -= skin.price;
+                else saveData.gems -= skin.price;
+                saveData.unlockedSkins.push(skin.id);
+                saveData.equippedSkin = skin.id;
+                sfx.bonus();
+                persistSave();
+                renderShop();
+                updateHUD();
+              };
+            }
+            card.appendChild(btn);
+            shopListEl.appendChild(card);
+          });
+        } else if (currentShopTab === 'pets') {
+          PETS.forEach(pet => {
+            const owned = saveData.unlockedPets.includes(pet.id);
+            const equipped = saveData.equippedPet === pet.id;
+            const canAfford = pet.currency === 'coin' ? saveData.coins >= pet.price : saveData.gems >= pet.price;
+
+            const card = document.createElement('div');
+            card.className = `shop-item-card ${equipped ? 'equipped' : ''}`;
+            card.innerHTML = `
+              <div class="shop-item-info">
+                <div class="shop-icon-box">${pet.icon}</div>
+                <div>
+                  <div class="shop-item-name">${pet.name}</div>
+                  <div class="shop-item-desc">${pet.desc}</div>
+                </div>
+              </div>
+            `;
+            const btn = document.createElement('button');
+            if (equipped) {
+              btn.className = 'shop-buy-btn equipped-btn';
+              btn.textContent = '동행중';
+            } else if (owned) {
+              btn.className = 'shop-buy-btn equip-btn';
+              btn.textContent = '선택하기';
+              btn.onclick = () => {
+                sfx.click();
+                saveData.equippedPet = pet.id;
+                persistSave();
+                renderShop();
+              };
+            } else {
+              btn.className = `shop-buy-btn ${pet.currency === 'gem' ? 'gem-price' : ''}`;
+              btn.textContent = pet.currency === 'coin' ? `🪙 ${pet.price}` : `💎 ${pet.price}`;
+              btn.disabled = !canAfford;
+              btn.onclick = () => {
+                if (!canAfford) return;
+                if (pet.currency === 'coin') saveData.coins -= pet.price;
+                else saveData.gems -= pet.price;
+                saveData.unlockedPets.push(pet.id);
+                saveData.equippedPet = pet.id;
+                sfx.bonus();
+                persistSave();
+                renderShop();
+                updateHUD();
+              };
+            }
+            card.appendChild(btn);
+            shopListEl.appendChild(card);
+          });
+        } else {
+          SPECIAL_ITEMS.forEach(item => {
+            const count = item.id === 'potion' ? saveData.potions : item.id === 'coinBoost' ? saveData.coinBoostRuns : saveData.slowDrainRuns;
+            const canAfford = item.currency === 'coin' ? saveData.coins >= item.price : saveData.gems >= item.price;
+
+            const card = document.createElement('div');
+            card.className = 'shop-item-card';
+            card.innerHTML = `
+              <div class="shop-item-info">
+                <div class="shop-icon-box">${item.icon}</div>
+                <div>
+                  <div class="shop-item-name">${item.name} <span style="color:#fde047; font-size:12px;">(보유: ${count}개)</span></div>
+                  <div class="shop-item-desc">${item.desc}</div>
+                </div>
+              </div>
+            `;
+            const btn = document.createElement('button');
+            btn.className = `shop-buy-btn ${item.currency === 'gem' ? 'gem-price' : ''}`;
+            btn.textContent = item.currency === 'coin' ? `🪙 ${item.price}` : `💎 ${item.price}`;
+            btn.disabled = !canAfford;
+            btn.onclick = () => {
+              if (!canAfford) return;
+              if (item.currency === 'coin') saveData.coins -= item.price;
+              else saveData.gems -= item.price;
+              if (item.id === 'potion') saveData.potions += 1;
+              else if (item.id === 'coinBoost') saveData.coinBoostRuns += 1;
+              else saveData.slowDrainRuns += 1;
+              sfx.coin(true);
+              persistSave();
+              renderShop();
+              updateHUD();
+            };
+            card.appendChild(btn);
+            shopListEl.appendChild(card);
+          });
+        }
+      }
+
+      document.querySelectorAll('.shop-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          sfx.click();
+          document.querySelectorAll('.shop-tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          currentShopTab = tab.dataset.tab;
+          renderShop();
+        });
+      });
+
+      function openShop() {
+        sfx.click();
+        renderShop();
+        document.getElementById('screen-shop').classList.remove('hidden');
+      }
+
+      function closeShop() {
+        sfx.click();
+        document.getElementById('screen-shop').classList.add('hidden');
+      }
+
+      // ==========================================
+      // 10. EVENT LISTENERS (TOUCH, MOUSE, KEYBOARD)
+      // ==========================================
+      const btnTurn = document.getElementById('btn-turn');
+      const btnClimb = document.getElementById('btn-climb');
+
+      function bindArcadeButton(el, isTurn) {
+        const trigger = (e) => {
+          e.preventDefault();
+          el.classList.add('pressed');
+          handleStepInput(isTurn);
+          setTimeout(() => el.classList.remove('pressed'), 80);
+        };
+        el.addEventListener('pointerdown', trigger);
+      }
+      bindArcadeButton(btnTurn, true);
+      bindArcadeButton(btnClimb, false);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+        if (mode === 'PLAYING') {
+          if (e.code === 'ArrowLeft') {
+            e.preventDefault();
+            btnTurn.classList.add('pressed');
+            handleStepInput(true);
+            setTimeout(() => btnTurn.classList.remove('pressed'), 80);
+          } else if (e.code === 'Space' || e.code === 'ArrowUp') {
+            e.preventDefault();
+            btnClimb.classList.add('pressed');
+            handleStepInput(false);
+            setTimeout(() => btnClimb.classList.remove('pressed'), 80);
+          }
+        } else if (mode === 'TITLE' && e.code === 'Space') {
+          e.preventDefault();
+          startGame();
+        } else if (mode === 'GAMEOVER' && e.code === 'Space') {
+          e.preventDefault();
+          startGame();
+        }
+      });
+
+      document.getElementById('btn-start').addEventListener('click', startGame);
+      document.getElementById('btn-restart').addEventListener('click', startGame);
+      document.getElementById('btn-open-shop-title').addEventListener('click', openShop);
+      document.getElementById('btn-open-shop-go').addEventListener('click', openShop);
+      document.getElementById('btn-close-shop').addEventListener('click', closeShop);
+
+      document.getElementById('btn-home').addEventListener('click', () => {
+        sfx.click();
+        mode = 'TITLE';
+        document.getElementById('screen-gameover').classList.add('hidden');
+        document.getElementById('title-best').textContent = `${saveData.bestFloor} 층`;
+        document.getElementById('screen-title').classList.remove('hidden');
+        updateHUD();
+      });
+
+      btnElevator.addEventListener('click', activateElevator);
+      btnUsePotion.addEventListener('click', usePotion);
+
+      const btnSound = document.getElementById('btn-sound');
+      btnSound.textContent = saveData.soundOn ? '🔊' : '🔇';
+      btnSound.addEventListener('click', () => {
+        saveData.soundOn = !saveData.soundOn;
+        btnSound.textContent = saveData.soundOn ? '🔊' : '🔇';
+        persistSave();
+        if (saveData.soundOn) sfx.click();
+      });
+
+      // ==========================================
+      // 11. MAIN ANIMATION & RENDER LOOP
+      // ==========================================
+      let lastTime = performance.now();
+
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        const t = now / 1000;
+
+        // Update gameplay timers
+        if (mode === 'PLAYING') {
+          elapsedPlayTime += dt;
+          if (activeSlowDrainTimer > 0) {
+            activeSlowDrainTimer = Math.max(0, activeSlowDrainTimer - dt);
+          }
+          const drain = getHpDrainPerSec(floor);
+          hp -= drain * dt;
+          if (hp <= 0) {
+            hp = 0;
+            triggerGameOver('체력이 모두 소진되어 쓰러졌습니다!');
+          }
+          updateHUD();
+        } else if (mode === 'ELEVATOR') {
+          // Elevator continues HP drain while ascending rapidly
+          const drain = getHpDrainPerSec(floor);
+          hp -= drain * dt;
+          if (hp <= 0) {
+            hp = 0;
+            triggerGameOver('엘리베이터 이동 중 체력이 소진되었습니다!');
+          } else {
+            elevatorTimer += dt;
+            while (elevatorTimer >= 0.025 && elevatorRemaining > 0) {
+              elevatorTimer -= 0.025;
+              elevatorRemaining -= 1;
+              floor += 1;
+              const st = stairs[floor];
+              if (st) {
+                playerX = st.x;
+                playerY = st.y;
+                playerDir = st.dirToNext;
+                if (st.item) {
+                  if (st.item === 'coin1') addCoins(1, null, null);
+                  else if (st.item === 'coin5') addCoins(5, null, null);
+                  st.item = null;
+                }
+              }
+            }
+            if (elevatorRemaining <= 0) {
+              mode = 'PLAYING';
+            }
+            updateHUD();
+          }
+        } else if (mode === 'FALLING') {
+          fallVy += 980 * dt;
+          fallOffsetY += fallVy * dt;
+          fallRot += playerDir * 4.5 * dt;
+        }
+
+        // Smooth camera follow
+        const targetCamX = playerX * STEP_DX;
+        const targetCamY = playerY * STEP_DY;
+        camX += (targetCamX - camX) * Math.min(1, dt * 18);
+        camY += (targetCamY - camY) * Math.min(1, dt * 18);
+
+        if (hopTimer > 0) {
+          hopTimer = Math.max(0, hopTimer - dt * 7.5);
+        }
+
+        // Render Background
+        drawBackground(ctx, t);
+
+        // Render Visible Stairs (from floor - 10 to floor + 22)
+        const anchorX = W * 0.5;
+        const anchorY = H * 0.58;
+        const startIdx = Math.max(0, floor - 10);
+        const endIdx = Math.min(stairs.length - 1, floor + 22);
+
+        for (let i = startIdx; i <= endIdx; i++) {
+          const st = stairs[i];
+          if (!st) continue;
+          const sx = anchorX + (st.x * STEP_DX - camX);
+          const sy = anchorY - (st.y * STEP_DY - camY);
+          drawIsoStair(ctx, sx, sy, i, st.dirToNext);
+          drawStairItem(ctx, sx, sy, st.item, t);
+        }
+
+        // Render Pet & Protagonist
+        const charScreenX = anchorX + (playerX * STEP_DX - camX);
+        const charScreenY = anchorY - (playerY * STEP_DY - camY) - 6 + fallOffsetY;
+        const hopHeight = Math.sin(hopTimer * Math.PI) * 14;
+
+        if (mode !== 'FALLING' && mode !== 'GAMEOVER') {
+          drawPet(ctx, charScreenX, charScreenY, playerDir, saveData.equippedPet, t);
+        }
+        drawBusinessman(
+          ctx,
+          charScreenX,
+          charScreenY,
+          playerDir,
+          saveData.equippedSkin,
+          walkFrame,
+          hopHeight,
+          mode === 'FALLING' || mode === 'GAMEOVER',
+          fallRot
+        );
+
+        // Elevator visual glass cabin overlay when riding
+        if (mode === 'ELEVATOR') {
+          ctx.save();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+          ctx.fillRect(charScreenX - 30, charScreenY - 84, 60, 92);
+          ctx.strokeRect(charScreenX - 30, charScreenY - 84, 60, 92);
+          ctx.restore();
+        }
+
+        // Render Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vy += 260 * dt;
+          pt.life -= dt;
+          if (pt.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+        }
+        ctx.globalAlpha = 1;
+
+        // Render Floating Score Popups
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y -= 36 * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) {
+            floatingTexts.splice(i, 1);
+            continue;
+          }
+          ctx.globalAlpha = Math.min(1, ft.life * 1.6);
+          ctx.font = '900 15px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+          ctx.lineWidth = 3;
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+        }
+        ctx.globalAlpha = 1;
+
+        // Render Title Screen Character Preview
+        if (mode === 'TITLE') {
+          pctx.clearRect(0, 0, 116, 116);
+          const previewBob = Math.abs(Math.sin(t * 3.5)) * 4;
+          drawBusinessman(pctx, 56, 98, 1, saveData.equippedSkin, t * 2, previewBob, false, 0);
+        }
+
+        requestAnimationFrame(loop);
+      }
+
+      // Initial Boot
+      generateStairsUpTo(50);
+      document.getElementById('title-best').textContent = `${saveData.bestFloor} 층`;
+      updateHUD();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
